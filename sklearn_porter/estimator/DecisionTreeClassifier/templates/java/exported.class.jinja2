@@ -17,7 +17,7 @@ class {{ class_name }} {
         private int[] rights;
         private double[] thresholds;
         private int[] indices;
-        private int[][] classes;
+        private {{ class_weight_type }}[][] classes;
     }
     private Tree tree;
 
@@ -26,7 +26,7 @@ class {{ class_name }} {
         this.tree = new Gson().fromJson(jsonStr, Tree.class);
     }
 
-    private int findMax(int[] nums) {
+    private int findMax({{ class_weight_type }}[] nums) {
         int idx = 0;
         for (int i = 0; i < nums.length; i++) {
             idx = nums[i] > nums[idx] ? i : idx;
@@ -34,7 +34,7 @@ class {{ class_name }} {
         return idx;
     }
 
-    private double[] normVals(int[] nums) {
+    private double[] normVals({{ class_weight_type }}[] nums) {
         int i = 0, l = nums.length;
         double[] result = new double[l];
         double sum = 0.;

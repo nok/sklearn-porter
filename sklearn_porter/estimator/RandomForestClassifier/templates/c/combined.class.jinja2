@@ -5,10 +5,21 @@
 {{ method }}
 
 int main(int argc, const char * argv[]) {
-    float features[argc - 1];
+    if (argc - 1 != {{ n_features }}) {
+        fprintf(stderr, "Expected %d features, got %d.\n", {{ n_features }}, argc - 1);
+        return EXIT_FAILURE;
+    }
+
+    float features[{{ n_features }}];
     int i;
     for (i = 1; i < argc; i++) {
-        features[i - 1] = atof(argv[i]);
+        char *end;
+        float value = strtof(argv[i], &end);
+        if (end == argv[i] || *end != '\0' || isinf(value)) {
+            fprintf(stderr, "Invalid numeric value for feature %d: %s\n", i, argv[i]);
+            return EXIT_FAILURE;
+        }
+        features[i - 1] = value;
     }
 
     double probabilities[{{ n_classes }}];
@@ -18,7 +29,7 @@ int main(int argc, const char * argv[]) {
     {% if is_test or to_json %}
     printf("{\"predict\": %d, \"predict_proba\": [", prediction);
     for (i = 0; i < {{ n_classes }}; i++) {
-        printf("%.6f", probabilities[i]);
+        printf("%.17g", probabilities[i]);
         if (i < {{ n_classes }} - 1) {
             printf(",");
         }

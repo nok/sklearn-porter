@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/ioutil"
+	"math"
 	"os"
 	"strconv"
 )
@@ -28,6 +29,27 @@ type {{ class_name }}Tree struct {
 	Thresholds []float64 `json:"thresholds"`
 	Indices []int `json:"indices"`
 	Classes [][]float64 `json:"classes"`
+	MissingGoToLeft []bool `json:"missing_go_to_left"`
+}
+
+func (tree *{{ class_name }}Tree) UnmarshalJSON(data []byte) error {
+	type treeFields {{ class_name }}Tree
+	model := struct {
+		*treeFields
+		Thresholds []*float64 `json:"thresholds"`
+	}{treeFields: (*treeFields)(tree)}
+	if err := json.Unmarshal(data, &model); err != nil {
+		return err
+	}
+	tree.Thresholds = make([]float64, len(model.Thresholds))
+	for i, threshold := range model.Thresholds {
+		if threshold == nil {
+			tree.Thresholds[i] = math.Inf(1)
+		} else {
+			tree.Thresholds[i] = *threshold
+		}
+	}
+	return nil
 }
 
 func (forest {{ class_name }}) FindMax(nums []float64) int {
@@ -60,17 +82,19 @@ func (tree {{ class_name }}Tree) NormVals(nums []float64) []float64 {
 }
 
 func (tree {{ class_name }}Tree) Compute(features []float64, node int) []float64 {
-	for {
-		if tree.Thresholds[node] != -2 {
-			if features[tree.Indices[node]] <= tree.Thresholds[node] {
-				node = tree.Lefts[node]
-			} else {
-				node = tree.Rights[node]
-			}
+	for tree.Lefts[node] != -1 {
+		feature := features[tree.Indices[node]]
+		goLeft := feature <= tree.Thresholds[node]
+		if math.IsNaN(feature) {
+			goLeft = node < len(tree.MissingGoToLeft) && tree.MissingGoToLeft[node]
+		}
+		if goLeft {
+			node = tree.Lefts[node]
 		} else {
-			return tree.NormVals(tree.Classes[node])
+			node = tree.Rights[node]
 		}
 	}
+	return tree.NormVals(tree.Classes[node])
 }
 
 func (forest {{ class_name }}) Predict(features []float64) int {

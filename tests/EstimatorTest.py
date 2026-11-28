@@ -4,6 +4,7 @@ import shutil
 import warnings
 from os import environ
 from pathlib import Path
+from subprocess import PIPE, run
 from sys import version_info
 from typing import Callable, Tuple
 
@@ -202,13 +203,13 @@ def test_file_handling(fitted_tree, tmp_root_dir):
 def test_list_of_regressors():
     """Test and compare list of regressors."""
     try:
-        from sklearn.neural_network.multilayer_perceptron import MLPRegressor
+        from sklearn.neural_network import MLPRegressor
     except ImportError:
         pass
     else:
         regressors = [MLPRegressor]
-        regressors = sorted([r.__class__.__name__ for r in regressors])
-        result = sorted([r.__class__.__name__ for r in Estimator.regressors()])
+        regressors = sorted(r.__name__ for r in regressors)
+        result = sorted(r.__name__ for r in Estimator.regressors())
         assert regressors == result
 
 
@@ -218,12 +219,11 @@ def test_list_of_regressors():
 def test_list_of_classifiers():
     """Test and compare list of classifiers."""
     try:
-        from sklearn.neural_network.multilayer_perceptron import MLPClassifier
+        from sklearn.neural_network import MLPClassifier
     except ImportError:
         pass
     else:
         classifiers = [
-            AdaBoostClassifier,
             BernoulliNB,
             DecisionTreeClassifier,
             ExtraTreesClassifier,
@@ -235,8 +235,10 @@ def test_list_of_classifiers():
             SVC,
             MLPClassifier,
         ]
-        classifiers = sorted([c.__class__.__name__ for c in classifiers])
-        result = sorted([c.__class__.__name__ for c in Estimator.classifiers()])
+        if getattr(AdaBoostClassifier(), 'algorithm', None) == 'SAMME.R':
+            classifiers.append(AdaBoostClassifier)
+        classifiers = sorted(c.__name__ for c in classifiers)
+        result = sorted(c.__name__ for c in Estimator.classifiers())
         assert classifiers == result
 
 
@@ -294,6 +296,8 @@ def test_unfitted_estimator_in_pipeline():
 def test_invalid_params_on_port_method(candidate: Candidate, params: Tuple):
     """Test initialization with valid base estimator."""
     est = candidate.create().fit(X=[[1, 1], [1, 1], [2, 2]], y=[1, 1, 2])
+    if not can(est):
+        pytest.skip('Exporter unavailable with this scikit-learn version')
     with pytest.raises(params[0]):
         Estimator(est).port(**params[1])
 
@@ -313,6 +317,8 @@ def test_invalid_params_on_port_method(candidate: Candidate, params: Tuple):
 def test_invalid_params_on_save_method(candidate: Candidate, params: Tuple):
     """Test initialization with valid base estimator."""
     est = candidate.create().fit(X=[[1, 1], [1, 1], [2, 2]], y=[1, 1, 2])
+    if not can(est):
+        pytest.skip('Exporter unavailable with this scikit-learn version')
     with pytest.raises(params[0]):
         Estimator(est).save(**params[1])
 
@@ -371,6 +377,102 @@ def test_extraction_from_randomized_search_cv():
     )
     est = Estimator(search)
     assert isinstance(est.estimator, SVC)
+
+
+FOREST_TARGETS = [
+    ('c', 'combined'),
+    ('go', 'exported'),
+    ('java', 'combined'),
+    ('java', 'exported'),
+    ('js', 'attached'),
+    ('js', 'combined'),
+    ('js', 'exported'),
+    ('php', 'attached'),
+    ('php', 'exported'),
+]
+
+
+@pytest.mark.usefixtures('tmp_root_dir')
+@pytest.mark.parametrize('language,template', FOREST_TARGETS)
+def test_random_forest_fractional_weights_and_negative_two_split(
+    tmp_path, language, template,
+):
+    x = [[-3], [-3], [-1], [-1]]
+    forest = RandomForestClassifier(n_estimators=1, bootstrap=False, random_state=0)
+    forest.fit(x, [0, 1, 0, 1], sample_weight=[0.4, 0.1, 0.1, 0.4])
+    assert forest.estimators_[0].tree_.threshold[0] == -2
+
+    est = Estimator(forest, language=language, template=template)
+    predictions, probabilities = est.make(x, directory=tmp_path, n_jobs=False)
+    np.testing.assert_array_equal(predictions, forest.predict(x))
+    np.testing.assert_allclose(probabilities, forest.predict_proba(x))
+
+
+@pytest.mark.parametrize('language', ['c', 'java'])
+def test_random_forest_large_leaf_weights(tmp_path, language):
+    x = np.zeros((100000, 1))
+    y = np.repeat([0, 1], [40000, 60000])
+    forest = RandomForestClassifier(n_estimators=1, bootstrap=False, random_state=0)
+    forest.fit(x, y)
+
+    est = Estimator(forest, language=language, template='combined')
+    prediction, probabilities = est.make([0], directory=tmp_path, n_jobs=False)
+    assert prediction == forest.predict([[0]])[0]
+    np.testing.assert_allclose(probabilities, forest.predict_proba([[0]])[0])
+
+
+@pytest.mark.usefixtures('tmp_root_dir')
+@pytest.mark.parametrize('language,template', FOREST_TARGETS)
+@pytest.mark.parametrize('missing_only', [False, True])
+def test_random_forest_missing_values(tmp_path, language, template, missing_only):
+    x = [[0], [1], [np.nan], [np.nan]]
+    y = [0, 0, 1, 1] if missing_only else [0, 1, 0, 0]
+    forest = RandomForestClassifier(n_estimators=1, bootstrap=False, random_state=0)
+    try:
+        forest.fit(x, y)
+    except ValueError as error:
+        if 'NaN' not in str(error):
+            raise
+        pytest.skip('This scikit-learn version cannot fit a forest with NaN values.')
+    tree = forest.estimators_[0].tree_
+    assert np.isposinf(tree.threshold[0]) == missing_only
+    assert bool(tree.missing_go_to_left[0]) != missing_only
+
+    est = Estimator(forest, language=language, template=template)
+    predictions, probabilities = est.make(x, directory=tmp_path, n_jobs=False)
+    np.testing.assert_array_equal(predictions, forest.predict(x))
+    np.testing.assert_allclose(probabilities, forest.predict_proba(x))
+
+
+def test_random_forest_c_validates_features(tmp_path):
+    forest = RandomForestClassifier(n_estimators=1, random_state=0).fit([[0]], [0])
+    est = Estimator(forest, language='c', template='combined')
+    source = est.save(directory=tmp_path)
+    executable = tmp_path / 'forest'
+    run(['gcc', '-std=c99', source, '-lm', '-o', str(executable)], check=True)
+
+    for args, error in [
+        ([], 'Expected 1 features'),
+        (['0', '1'], 'Expected 1 features'),
+        (['abc'], 'Invalid numeric value'),
+        (['1abc'], 'Invalid numeric value'),
+        (['1e100'], 'Invalid numeric value'),
+    ]:
+        result = run([str(executable)] + args, stderr=PIPE, universal_newlines=True)
+        assert result.returncode != 0
+        assert error in result.stderr
+
+
+@pytest.mark.parametrize('language', ['c', 'go', 'java'])
+def test_decision_tree_exports_fractional_leaf_weights(tmp_path, language):
+    x = [[0], [0], [1], [1]]
+    tree = DecisionTreeClassifier(random_state=0)
+    tree.fit(x, [0, 1, 0, 1], sample_weight=[0.4, 0.1, 0.1, 0.4])
+
+    est = Estimator(tree, language=language, template='combined')
+    predictions, probabilities = est.make(x, directory=tmp_path, n_jobs=False)
+    np.testing.assert_array_equal(predictions, tree.predict(x))
+    np.testing.assert_allclose(probabilities, tree.predict_proba(x))
 
 
 @pytest.mark.parametrize(

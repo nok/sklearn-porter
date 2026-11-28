@@ -7,13 +7,13 @@ import java.util.Arrays;
 {% endif %}
 class {{ class_name }} {
 
-    public static int[] compute(double[] features) {
-        int[] classes = new int[{{ n_classes }}];
+    public static {{ class_weight_type }}[] compute(double[] features) {
+        {{ class_weight_type }}[] classes = new {{ class_weight_type }}[{{ n_classes }}];
         {{ tree | indent(4, True) }}
         return classes;
     }
 
-    private static int findMax(int[] nums) {
+    private static int findMax({{ class_weight_type }}[] nums) {
         int idx = 0;
         for (int i = 0; i < nums.length; i++) {
             idx = nums[i] > nums[idx] ? i : idx;
@@ -21,7 +21,7 @@ class {{ class_name }} {
         return idx;
     }
 
-    private static double[] normVals(int[] nums) {
+    private static double[] normVals({{ class_weight_type }}[] nums) {
         int i = 0, l = nums.length;
         double[] result = new double[l];
         double sum = 0.;

@@ -7,7 +7,7 @@ from jinja2 import Environment
 from loguru import logger as L
 
 # scikit-learn
-from sklearn.ensemble.weight_boosting import \
+from sklearn.ensemble import \
     AdaBoostClassifier as AdaBoostClassifierClass
 from sklearn.tree import DecisionTreeClassifier
 
@@ -46,27 +46,31 @@ class AdaBoostClassifier(EstimatorBase, EstimatorApiABC):
         est = self.estimator  # alias
 
         # Check the used algorithm type:
-        if est.algorithm != 'SAMME.R':
-            msg = 'The used algorithm `{}` is not supported yet.'
-            msg = msg.format(est.algorithm)
+        algorithm = getattr(est, 'algorithm', 'SAMME')
+        if algorithm != 'SAMME.R':
+            msg = 'AdaBoost export requires the SAMME.R algorithm.'
             raise exception.NotSupportedYetError(msg)
 
         # Check type of base estimators:
-        if not isinstance(est.base_estimator_, DecisionTreeClassifier):
+        first_estimator = est.estimators_[0]
+        if not isinstance(first_estimator, DecisionTreeClassifier):
             msg = 'The used base estimator `{}` is not supported yet.'
-            msg = msg.format(est.base_estimator.__class__.__qualname__)
+            msg = msg.format(first_estimator.__class__.__qualname__)
             raise exception.NotSupportedYetError(msg)
 
         # Ignore estimators with zero weight:
         estimators = []
-        for idx in range(est.n_estimators):
+        for idx, fitted_estimator in enumerate(est.estimators_):
             if est.estimator_weights_[idx] > 0:
-                estimators.append(est.estimators_[idx])
+                estimators.append(fitted_estimator)
         n_estimators = len(estimators)
 
+        n_features = getattr(first_estimator, 'n_features_in_', None)
+        if n_features is None:
+            n_features = first_estimator.n_features_
         self.meta_info = dict(
             n_classes=est.n_classes_,
-            n_features=est.estimators_[0].n_features_,
+            n_features=n_features,
             n_estimators=n_estimators,
         )
         L.info('Meta info (keys): {}'.format(self.meta_info.keys()))

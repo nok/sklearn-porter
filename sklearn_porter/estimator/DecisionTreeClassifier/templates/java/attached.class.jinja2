@@ -11,9 +11,9 @@ class {{ class_name }} {
     private int[] rights;
     private double[] thresholds;
     private int[] indices;
-    private int[][] classes;
+    private {{ class_weight_type }}[][] classes;
 
-    public {{ class_name }}(int[] lefts, int[] rights, double[] thresholds, int[] indices, int[][] classes) {
+    public {{ class_name }}(int[] lefts, int[] rights, double[] thresholds, int[] indices, {{ class_weight_type }}[][] classes) {
         this.lefts = lefts;
         this.rights = rights;
         this.thresholds = thresholds;
@@ -21,7 +21,7 @@ class {{ class_name }} {
         this.classes = classes;
     }
 
-    private int findMax(int[] nums) {
+    private int findMax({{ class_weight_type }}[] nums) {
         int i = 0, l = nums.length, idx = 0;
         for (i = 0; i < l; i++) {
             idx = nums[i] > nums[idx] ? i : idx;
@@ -29,7 +29,7 @@ class {{ class_name }} {
         return idx;
     }
 
-    private double[] normVals(int[] nums) {
+    private double[] normVals({{ class_weight_type }}[] nums) {
         int i = 0, l = nums.length;
         double[] result = new double[l];
         double sum = 0.;

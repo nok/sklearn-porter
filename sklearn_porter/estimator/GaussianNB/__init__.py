@@ -42,13 +42,14 @@ class GaussianNB(EstimatorBase, EstimatorApiABC):
         est = self.estimator  # alias
 
         # Is the estimator fitted?
-        try:
-            est.sigma_
-        except AttributeError:
+        variances = getattr(est, 'var_', None)
+        if variances is None:
+            variances = getattr(est, 'sigma_', None)
+        if variances is None:
             raise exception.NotFittedEstimatorError(self.estimator_name)
 
         self.meta_info = dict(
-            n_features=len(est.sigma_[0]),
+            n_features=len(variances[0]),
             n_classes=len(est.classes_),
         )
         L.info('Meta info (keys): {}'.format(self.meta_info.keys()))
@@ -56,7 +57,7 @@ class GaussianNB(EstimatorBase, EstimatorApiABC):
 
         self.model_data = dict(
             priors=est.class_prior_.tolist(),
-            sigmas=est.sigma_.tolist(),
+            sigmas=variances.tolist(),
             thetas=est.theta_.tolist(),
         )
         L.info('Model data (keys): {}'.format(self.model_data.keys()))

@@ -58,7 +58,7 @@ def test_estimator_random_forest_classifier(
     )
 
     try:
-        score = est.test(
+        predictions, probabilities = est.make(
             test_x,
             language=language,
             template=template,
@@ -73,4 +73,5 @@ def test_estimator_random_forest_classifier(
     except Exception as e:
         pytest.fail('Unexpected exception ... ' + str(e))
     else:
-        assert score == 1.
+        np.testing.assert_array_equal(predictions, orig_est.predict(test_x))
+        np.testing.assert_allclose(probabilities, orig_est.predict_proba(test_x))

@@ -15,7 +15,7 @@ type response struct {
 }
 {% endif %}
 
-func findMax(nums []int) int {
+func findMax(nums []{{ class_weight_type }}) int {
 	var idx = 0
 	for i := 0; i < len(nums); i++ {
 		if nums[i] > nums[idx] {
@@ -25,11 +25,11 @@ func findMax(nums []int) int {
 	return idx
 }
 
-func normVals(nums []int) []float64 {
+func normVals(nums []{{ class_weight_type }}) []float64 {
 	var l = len(nums)
-	var sum = 0
+	var sum float64
 	for i := 0; i < l; i++ {
-		sum += nums[i]
+		sum += float64(nums[i])
 	}
 	result := make([]float64, l)
 	if sum == 0 {
@@ -38,14 +38,14 @@ func normVals(nums []int) []float64 {
 		}
 	} else {
 		for i := 0; i < l; i++ {
-			result[i] = float64(nums[i]) / float64(sum)
+			result[i] = float64(nums[i]) / sum
 		}
 	}
 	return result
 }
 
-func compute(features []float64) []int {
-	classes := make([]int, {{ n_classes }})
+func compute(features []float64) []{{ class_weight_type }} {
+	classes := make([]{{ class_weight_type }}, {{ n_classes }})
 	{{ tree | indent(4, True) }}
 	return classes
 }

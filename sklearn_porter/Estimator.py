@@ -858,7 +858,6 @@ class Estimator:
         from sklearn.tree import DecisionTreeClassifier
 
         classifiers = (
-            AdaBoostClassifier,
             BernoulliNB,
             DecisionTreeClassifier,
             ExtraTreesClassifier,
@@ -869,6 +868,8 @@ class Estimator:
             RandomForestClassifier,
             SVC,
         )
+        if getattr(AdaBoostClassifier(), 'algorithm', None) == 'SAMME.R':
+            classifiers = (AdaBoostClassifier, ) + classifiers
 
         # scikit-learn version >= 0.18.0
         try:

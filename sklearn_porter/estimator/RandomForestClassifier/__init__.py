@@ -1,9 +1,9 @@
 from copy import deepcopy
-from json import dumps, encoder
+from json import dumps
+from math import inf
 from textwrap import indent
-from typing import Callable, Dict, Tuple, Union
+from typing import Callable, Tuple, Union
 
-import numpy as np
 from loguru import logger as L
 
 # scikit-learn
@@ -80,27 +80,32 @@ class RandomForestClassifier(EstimatorBase, EstimatorApiABC):
 
         # Extract and save meta information:
         self.meta_info = dict(
-            n_estimators=est.n_estimators,
-            n_classes=est.n_classes_,
+            n_estimators=self.n_estimators,
+            n_classes=self.n_classes,
             n_features=self.n_features,
         )
         L.info('Meta info (keys): {}'.format(self.meta_info.keys()))
         L.opt(lazy=True).debug('Meta info: {}'.format(self.meta_info))
 
         # Extract and save model data:
-        self.model_data['estimators'] = []
-        for e in est.estimators_:
+        self.model_data = dict(estimators=[])
+        for e in self.estimators:
             tree = e.tree_
-            weights = tree.weighted_n_node_samples
-            values = tree.value[:, 0, :]
-            class_counts = np.rint(values * weights[:, None]).astype(int).tolist()
+            missing = getattr(tree, 'missing_go_to_left', None)
+            # A split on missing values has a +inf threshold. Represent it as
+            # null so the model data can be read by standard JSON decoders.
+            thresholds = [None if t == inf else t for t in tree.threshold.tolist()]
             self.model_data['estimators'].append(
                 dict(
                     lefts=tree.children_left.tolist(),
                     rights=tree.children_right.tolist(),
-                    thresholds=tree.threshold.tolist(),
-                    classes=class_counts,
-                    indices=tree.feature.tolist()
+                    thresholds=thresholds,
+                    classes=tree.value[:, 0, :].tolist(),
+                    indices=tree.feature.tolist(),
+                    missing_go_to_left=(
+                        missing.astype(bool).tolist() if missing is not None
+                        else [False] * tree.node_count
+                    ),
                 )
             )
         L.info('Model data (keys): {}'.format(self.model_data.keys()))
@@ -148,7 +153,6 @@ class RandomForestClassifier(EstimatorBase, EstimatorApiABC):
 
         # Templates:
         tpls = self._load_templates(language.value.KEY)
-        encoder.FLOAT_REPR = lambda o: converter(o)
 
         # Make 'exported' variant:
         if template == enum.Template.EXPORTED:
@@ -181,7 +185,6 @@ class RandomForestClassifier(EstimatorBase, EstimatorApiABC):
         for idx, model_data in enumerate(self.model_data.get('estimators')):
             out_fn = self._create_method(
                 templates=tpls,
-                language=language.value.KEY,
                 converter=converter,
                 method_index=str(idx),
                 class_name=plas.get('class_name'),
@@ -225,7 +228,6 @@ class RandomForestClassifier(EstimatorBase, EstimatorApiABC):
     def _create_method(
         self,
         templates: Environment,
-        language: str,
         converter: Callable[[object], str],
         method_index: str,
         class_name: str,
@@ -236,10 +238,8 @@ class RandomForestClassifier(EstimatorBase, EstimatorApiABC):
 
         Parameters
         ----------
-        templates : Dict[str, str]
+        templates : Environment
             All relevant templates.
-        language
-            The required language.
         converter
             The number converter.
         method_index : str
@@ -254,11 +254,7 @@ class RandomForestClassifier(EstimatorBase, EstimatorApiABC):
         out_tree : str
             The created method as string.
         """
-        tree = self._create_tree(
-            templates, language, converter, model_data.get('lefts'),
-            model_data.get('rights'), model_data.get('thresholds'),
-            model_data.get('classes'), model_data.get('indices'), 0, 1
-        )
+        tree = self._create_tree(templates, converter, model_data, 0, 1)
 
         tpl_tree = templates.get_template('combined.tree')
         out_tree = tpl_tree.render(
@@ -271,106 +267,30 @@ class RandomForestClassifier(EstimatorBase, EstimatorApiABC):
         return out_tree
 
     def _create_tree(
-        self, tpls: Environment, language: str,
-        converter: Callable[[object], str], left_nodes: list, right_nodes: list,
-        threshold: list, value: list, features: list, node: int, depth: int
+        self, tpls: Environment, converter: Callable[[object], str],
+        model_data: dict, node: int, depth: int
     ):
-        """
-        The ported single tree as function or method.
+        """Render a split and its children, or the weights at a leaf."""
+        padding = depth * tpls.get_template('indent').render()
+        left = model_data['lefts'][node]
+        if left == -1:
+            return '\n'.join(
+                padding + 'classes[{}] = {};'.format(i, converter(weight))
+                for i, weight in enumerate(model_data['classes'][node])
+                if weight != 0
+            )
 
-        Parameters
-        ----------
-        tpls : Environment
-            All relevant templates.
-        language
-            The required language.
-        converter
-            The number converter.
-        left_nodes : list
-            The left children node.
-        right_nodes : list
-            The left children node.
-        threshold : list
-            The decision thresholds.
-        value : list
-            The label or class.
-        features : list
-            The feature values.
-        node : list
-            The current node.
-        depth : list
-            The tree depth.
-
-        Returns
-        -------
-        A single branch of a DecisionTreeClassifier.
-        """
-        out = ''
-        out_indent = tpls.get_template('indent').render()
-        if threshold[node] != -2.0:
-            if node != 0:
-                out += '\n'
-
-            val_a = 'features[{}]'.format(features[node])
-            if language is enum.Language.PHP:
-                val_a = '$' + val_a
-            val_b = converter(threshold[node])
-            tpl_if = tpls.get_template('if')
-            out_if = tpl_if.render(a=val_a, op='<=', b=val_b)
-            if node != 0:
-                out_if = indent(out_if, depth * out_indent)
-            out += out_if
-
-            if left_nodes[node] != -1.0:
-                out += self._create_tree(
-                    tpls,
-                    language,
-                    converter,
-                    left_nodes,
-                    right_nodes,
-                    threshold,
-                    value,
-                    features,
-                    left_nodes[node],
-                    depth + 1,
-                )
-
-            out += '\n'
-            out_else = tpls.get_template('else').render()
-            out_else = indent(out_else, depth * out_indent)
-            out += out_else
-
-            if right_nodes[node] != -1.0:
-                out += self._create_tree(
-                    tpls,
-                    language,
-                    converter,
-                    left_nodes,
-                    right_nodes,
-                    threshold,
-                    value,
-                    features,
-                    right_nodes[node],
-                    depth + 1,
-                )
-
-            out += '\n'
-            out_endif = tpls.get_template('endif').render()
-            out_endif = indent(out_endif, depth * out_indent)
-            out += out_endif
-        else:
-            clazzes = []
-            tpl = 'classes[{0}] = {1}'
-            if language is enum.Language.PHP:
-                tpl = '$' + tpl
-            tpl = indent(tpl, depth * out_indent)
-
-            for i, rate in enumerate(value[node]):
-                if int(rate) > 0:
-                    clazz = tpl.format(i, rate)
-                    clazz = '\n' + clazz
-                    clazzes.append(clazz)
-
-            out_join = tpls.get_template('join').render()
-            out += out_join.join(clazzes) + out_join
-        return out
+        threshold = model_data['thresholds'][node]
+        split = tpls.get_template('combined.split').render(
+            feature='features[{}]'.format(model_data['indices'][node]),
+            threshold=None if threshold is None else converter(threshold),
+            missing_go_to_left=model_data['missing_go_to_left'][node],
+        )
+        right = model_data['rights'][node]
+        return '\n'.join((
+            padding + split,
+            self._create_tree(tpls, converter, model_data, left, depth + 1),
+            padding + tpls.get_template('else').render(),
+            self._create_tree(tpls, converter, model_data, right, depth + 1),
+            padding + tpls.get_template('endif').render(),
+        ))

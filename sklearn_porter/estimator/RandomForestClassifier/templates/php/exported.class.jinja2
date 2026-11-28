@@ -13,7 +13,8 @@ namespace {
                 array_push($this->forest, new {{ class_name }}\Tree(
                     $tree['lefts'], $tree['rights'],
                     $tree['thresholds'], $tree['indices'],
-                    $tree['classes']
+                    $tree['classes'],
+                    isset($tree['missing_go_to_left']) ? $tree['missing_go_to_left'] : []
                 ));
             }
         }
@@ -61,14 +62,16 @@ namespace {{ class_name }} {
         private $rights;
         private $thresholds;
         private $indices;
+        private $missingGoToLeft;
         public $classes;
 
-        public function __construct($lefts, $rights, $thresholds, $indices, $classes) {
+        public function __construct($lefts, $rights, $thresholds, $indices, $classes, $missingGoToLeft = []) {
             $this->lefts = $lefts;
             $this->rights = $rights;
             $this->thresholds = $thresholds;
             $this->indices = $indices;
             $this->classes = $classes;
+            $this->missingGoToLeft = $missingGoToLeft;
         }
 
         private function normVals($nums) {
@@ -93,8 +96,13 @@ namespace {{ class_name }} {
 
         public function compute($features) {
             $node = (func_num_args() > 1) ? func_get_arg(1) : 0;
-            while ($this->thresholds[$node] != -2) {
-                if ($features[$this->indices[$node]] <= $this->thresholds[$node]) {
+            while ($this->lefts[$node] != -1) {
+                $feature = $features[$this->indices[$node]];
+                $threshold = $this->thresholds[$node];
+                $goLeft = is_nan($feature)
+                    ? !empty($this->missingGoToLeft[$node])
+                    : $threshold === null || $feature <= $threshold;
+                if ($goLeft) {
                     $node = $this->lefts[$node];
                 } else {
                     $node = $this->rights[$node];
@@ -113,7 +121,9 @@ namespace {
         $path = array_shift($argv);
 
         // Features:
-        $features = $argv;
+        $features = array_map(function ($arg) {
+            return strcasecmp($arg, 'nan') === 0 ? NAN : (float) $arg;
+        }, $argv);
 
         // Estimator:
         $clf = new {{ class_name }}($path);

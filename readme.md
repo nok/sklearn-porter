@@ -362,7 +362,10 @@ This table gives an overview over all supported combinations of estimators, prog
   </tr>
 </table>
 
-In both environments the only prerequisite is `scikit-learn >= 0.17, <= 0.22`.
+The stable release requires `scikit-learn >= 0.17, <= 0.22`. The development
+version requires `scikit-learn >= 0.17`, and its random forest exports are
+tested with scikit-learn 0.21.3 and 1.8.0. AdaBoost export requires the
+`SAMME.R` algorithm, which was removed in scikit-learn 1.6.
 
 
 ## Usage

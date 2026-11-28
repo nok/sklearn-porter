@@ -1,5 +1,6 @@
 from copy import deepcopy
 from json import dumps, encoder
+from math import inf
 from textwrap import indent
 from typing import Callable, Tuple, Union
 
@@ -7,8 +8,7 @@ from jinja2 import Environment
 from loguru import logger as L
 
 # scikit-learn
-from sklearn.tree.tree import \
-    DecisionTreeClassifier as DecisionTreeClassifierClass
+from sklearn.tree import DecisionTreeClassifier as DecisionTreeClassifierClass
 
 # sklearn-porter
 from sklearn_porter import enums as enum
@@ -67,26 +67,45 @@ class DecisionTreeClassifier(EstimatorBase, EstimatorApiABC):
 
         # Is the estimator fitted?
         try:
-            getattr(est, 'n_features_')  # for sklearn >  0.19
-            getattr(est.tree_, 'value')  # for sklearn <= 0.18
+            tree = est.tree_
         except AttributeError:
             raise exception.NotFittedEstimatorError(self.estimator_name)
 
+        n_features = getattr(est, 'n_features_in_', None)
+        if n_features is None:
+            n_features = getattr(est, 'n_features_', tree.n_features)
+        thresholds = tree.threshold.tolist()
+        if inf in thresholds:
+            raise exception.NotSupportedYetError(
+                'DecisionTreeClassifier export requires finite split thresholds.'
+            )
+
+        # Keep integer arrays for models whose weights fit the existing
+        # integer-based templates. Newer trees can store proportions.
+        values = tree.value[:, 0, :]
+        integer_weights = all(
+            value.is_integer() and -2**31 <= value < 2**31
+            for value in values.ravel().tolist()
+        )
+        if integer_weights:
+            values = values.astype(int)
+
         # Extract and save meta information:
         self.meta_info = dict(
-            n_features=est.n_features_,
-            n_classes=len(est.tree_.value.tolist()[0][0]),
+            n_features=n_features,
+            n_classes=values.shape[1],
+            integer_weights=integer_weights,
         )
         L.info('Meta info (keys): {}'.format(self.meta_info.keys()))
         L.opt(lazy=True).debug('Meta info: {}'.format(self.meta_info))
 
         # Extract and save model data:
         self.model_data = dict(
-            lefts=est.tree_.children_left.tolist(),
-            rights=est.tree_.children_right.tolist(),
-            thresholds=est.tree_.threshold.tolist(),
-            indices=est.tree_.feature.tolist(),
-            classes=[[int(c) for c in l[0]] for l in est.tree_.value.tolist()],
+            lefts=tree.children_left.tolist(),
+            rights=tree.children_right.tolist(),
+            thresholds=thresholds,
+            indices=tree.feature.tolist(),
+            classes=values.tolist(),
         )
         L.info('Model data (keys): {}'.format(self.model_data.keys()))
         L.opt(lazy=True).debug('Model data: {}'.format(self.model_data))
@@ -133,6 +152,8 @@ class DecisionTreeClassifier(EstimatorBase, EstimatorApiABC):
 
         # Templates:
         tpls = self._load_templates(language.value.KEY)
+        weight_type = 'int' if self.meta_info['integer_weights'] else 'double'
+        plas['class_weight_type'] = tpls.get_template(weight_type).render()
 
         # Make 'exported' variant:
         if template == enum.Template.EXPORTED:
@@ -192,7 +213,7 @@ class DecisionTreeClassifier(EstimatorBase, EstimatorApiABC):
             [tpl_in_brackets.render(value=e) for e in classes_str]
         )
         classes_str = tpl_arr_2.render(
-            type=tpl_int,
+            type=plas['class_weight_type'],
             name='classes',
             values=classes_str,
             n=len(classes_val),
@@ -365,7 +386,7 @@ class DecisionTreeClassifier(EstimatorBase, EstimatorApiABC):
             tpl = indent(tpl, depth * out_indent)
 
             for i, rate in enumerate(value[node]):
-                if int(rate) > 0:
+                if rate != 0:
                     clazz = tpl.format(i, rate)
                     clazz = '\n' + clazz
                     clazzes.append(clazz)

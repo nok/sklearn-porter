@@ -1,0 +1,1 @@
+if ({% if missing_go_to_left %}Number.isNaN({{ feature }}) || {% endif %}{{ feature }} <= {{ threshold if threshold is not none else 'Infinity' }}) {

@@ -7,12 +7,13 @@ var fs = require('fs');
 var {{ class_name }} = function(jsonFile) {
     var that = this;
 
-    var Tree = function(lefts, rights, thresholds, indices, classes) {
+    var Tree = function(lefts, rights, thresholds, indices, classes, missingGoToLeft) {
         this.lefts = lefts;
         this.rights = rights;
         this.thresholds = thresholds;
         this.indices = indices;
         this.classes = classes;
+        this.missingGoToLeft = missingGoToLeft || [];
 
         var _normVals = function(nums) {
             var i, il = nums.length;
@@ -33,8 +34,13 @@ var {{ class_name }} = function(jsonFile) {
         };
 
         this._compute = function(features, node) {
-            while (this.thresholds[node] !== -2) {
-                if (features[this.indices[node]] <= this.thresholds[node]) {
+            while (this.lefts[node] !== -1) {
+                var feature = features[this.indices[node]];
+                var threshold = this.thresholds[node];
+                var goLeft = Number.isNaN(feature)
+                    ? this.missingGoToLeft[node]
+                    : threshold === null || feature <= threshold;
+                if (goLeft) {
                     node = this.lefts[node];
                 } else {
                     node = this.rights[node];
@@ -51,7 +57,7 @@ var {{ class_name }} = function(jsonFile) {
         that.forest.push(new Tree(
             modelData[i]['lefts'], modelData[i]['rights'],
             modelData[i]['thresholds'], modelData[i]['indices'],
-            modelData[i]['classes']
+            modelData[i]['classes'], modelData[i]['missing_go_to_left']
         ));
     }
 

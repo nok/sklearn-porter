@@ -11,7 +11,7 @@ class {{ class_name }} {
         return idx;
     }
 
-    private static double[] normVals(int[] nums) {
+    private static double[] normVals(double[] nums) {
         double[] result = new double[nums.length];
         double sum = 0.;
         for (int i = 0; i < nums.length; i++) {
@@ -40,7 +40,7 @@ class {{ class_name }} {
         // Features:
         double[] features = new double[args.length];
         for (int i = 0, l = args.length; i < l; i++) {
-            features[i] = Double.parseDouble(args[i]);
+            features[i] = "nan".equalsIgnoreCase(args[i]) ? Double.NaN : Double.parseDouble(args[i]);
         }
 
         {% if is_test or to_json %}

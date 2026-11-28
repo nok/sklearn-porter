@@ -9,7 +9,7 @@
 #define N_CLASSES {{ n_classes }}
 
 
-int find_max(int nums[N_CLASSES]) {
+int find_max({{ class_weight_type }} nums[N_CLASSES]) {
     int i;  int idx = 0;
     for (i = 0; i < N_CLASSES; i++) {
         idx = nums[i] > nums[idx] ? i : idx;
@@ -17,7 +17,7 @@ int find_max(int nums[N_CLASSES]) {
     return idx;
 }
 
-void norm_vals(double *result, int nums[N_CLASSES]) {
+void norm_vals(double *result, {{ class_weight_type }} nums[N_CLASSES]) {
     int i;  double sum = 0.;
     for (i = 0; i < N_CLASSES; i++) {
         sum += nums[i];
@@ -33,13 +33,13 @@ void norm_vals(double *result, int nums[N_CLASSES]) {
     }
 }
 
-void compute(int *classes, double features[N_FEATURES]) {
+void compute({{ class_weight_type }} *classes, double features[N_FEATURES]) {
     {{ tree | indent(4, True) }}
 }
 
 int predict(double features[N_FEATURES]) {
     int i;
-    int classes[N_CLASSES];
+    {{ class_weight_type }} classes[N_CLASSES];
     for (i = 0; i < N_CLASSES; i++) {
         classes[i] = 0;
     }
@@ -49,7 +49,7 @@ int predict(double features[N_FEATURES]) {
 
 void predict_proba(double *result, double features[N_FEATURES]) {
     int i;
-    int classes[N_CLASSES];
+    {{ class_weight_type }} classes[N_CLASSES];
     for (i = 0; i < N_CLASSES; i++) {
         classes[i] = 0;
     }

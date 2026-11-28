@@ -16,7 +16,7 @@ type {{ class_name }} struct {
 	Rights []int `json:"rights"`
 	Thresholds []float64 `json:"thresholds"`
 	Indices []int `json:"indices"`
-	Classes [][]int `json:"classes"`
+	Classes [][]{{ class_weight_type }} `json:"classes"`
 }
 
 {% if is_test or to_json %}
@@ -26,7 +26,7 @@ type Response struct {
 }
 
 {% endif %}
-func findMax(nums []int) int {
+func findMax(nums []{{ class_weight_type }}) int {
 	var idx = 0
 	for i := 0; i < len(nums); i++ {
 		if nums[i] > nums[idx] {
@@ -36,11 +36,11 @@ func findMax(nums []int) int {
 	return idx
 }
 
-func normVals(nums []int) []float64 {
+func normVals(nums []{{ class_weight_type }}) []float64 {
 	var l = len(nums)
-	var sum = 0
+	var sum float64
 	for i := 0; i < l; i++ {
-		sum += nums[i]
+		sum += float64(nums[i])
 	}
 	result := make([]float64, l)
 	if sum == 0 {
@@ -49,7 +49,7 @@ func normVals(nums []int) []float64 {
 		}
 	} else {
 		for i := 0; i < l; i++ {
-			result[i] = float64(nums[i]) / float64(sum)
+			result[i] = float64(nums[i]) / sum
 		}
 	}
 	return result

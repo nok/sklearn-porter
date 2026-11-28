@@ -18,9 +18,10 @@ class {{ class_name }} {
     private class Tree {
         private int[] lefts;
         private int[] rights;
-        private double[] thresholds;
+        private Double[] thresholds;
         private int[] indices;
         private double[][] classes;
+        private boolean[] missing_go_to_left;
 
         private double[] normVals(double[] nums) {
             int i = 0;
@@ -43,8 +44,13 @@ class {{ class_name }} {
         };
 
         private double[] compute(double[] features, int node) {
-            while (this.thresholds[node] != -2) {
-                if (features[this.indices[node]] <= this.thresholds[node]) {
+            while (this.lefts[node] != -1) {
+                double feature = features[this.indices[node]];
+                Double threshold = this.thresholds[node];
+                boolean goLeft = Double.isNaN(feature)
+                    ? this.missing_go_to_left != null && this.missing_go_to_left[node]
+                    : threshold == null || feature <= threshold;
+                if (goLeft) {
                     node = this.lefts[node];
                 } else {
                     node = this.rights[node];
@@ -106,7 +112,7 @@ class {{ class_name }} {
         // Features:
         double[] features = new double[args.length-1];
         for (int i = 1, l = args.length; i < l; i++) {
-            features[i - 1] = Double.parseDouble(args[i]);
+            features[i - 1] = "nan".equalsIgnoreCase(args[i]) ? Double.NaN : Double.parseDouble(args[i]);
         }
 
         // Model data:
