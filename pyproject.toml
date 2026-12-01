@@ -63,19 +63,19 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=6",
     "pytest-xdist>=3",
-    "ruff>=0.17.3",
-    "ty>=0.0.105",
+    "ruff>=0.17.6",
+    "ty>=0.0.112",
 ]
 examples = [
-    "jupytext>=1.17",
-    "notebook>=7",
+    "jupytext>=1.19.7",
+    "notebook>=7.6.5",
 ]
 
 [tool.uv]
 default-groups = ["dev"]
 
 [build-system]
-requires = ["uv_build>=0.13.6,<0.14"]
+requires = ["uv_build>=0.13.10,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
