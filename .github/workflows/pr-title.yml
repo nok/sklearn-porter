@@ -2,8 +2,11 @@ name: PR Title
 
 # The PR title becomes the commit message of the squash merge, so it has to
 # follow the Conventional Commits specification for release-please.
+# GitHub blocks `pull_request_target` in public repositories by default since
+# 2026-12-02; the check only reads the pull request, so `pull_request` with
+# its read-only token suffices (also for pull requests from forks).
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
