@@ -17,7 +17,7 @@ from sklearn.tree import DecisionTreeRegressor as DecisionTreeRegressorClass
 from sklearn_porter import enums as enum
 from sklearn_porter import exceptions as exception
 from sklearn_porter.estimator.DecisionTreeClassifier import (
-    DecisionTreeClassifier,
+    DecisionTreeBranches,
 )
 from sklearn_porter.estimator.DecisionTreeRegressor import (
     DecisionTreeRegressor,
@@ -36,7 +36,9 @@ from sklearn_porter.utils import (
 L = getLogger(__name__)
 
 
-class RandomForestRegressor(EstimatorBase, EstimatorApiABC):
+class RandomForestRegressor(
+    DecisionTreeBranches, EstimatorBase, EstimatorApiABC
+):
     """Extract model data and port a RandomForestRegressor regressor."""
 
     SKLEARN_URL = 'sklearn.ensemble.RandomForestRegressor.html'
@@ -83,8 +85,7 @@ class RandomForestRegressor(EstimatorBase, EstimatorApiABC):
         },
     }
 
-    # The single trees are generated like the ones of a DecisionTreeRegressor:
-    _create_branch = DecisionTreeClassifier._create_branch
+    # The leaves of the single trees are the ones of a DecisionTreeRegressor:
     _create_leaf = DecisionTreeRegressor._create_leaf
 
     def __init__(

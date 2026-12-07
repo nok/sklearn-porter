@@ -29,7 +29,139 @@ from sklearn_porter.utils import (
 L = getLogger(__name__)
 
 
-class DecisionTreeClassifier(EstimatorBase, EstimatorApiABC):
+class DecisionTreeBranches:
+    """
+    The nested if/else statements of a single tree (template `combined`),
+    shared by the estimators which port trees (e.g. the
+    `RandomForestRegressor`); the subclasses create the leaves.
+    """
+
+    def _create_branch(
+        self,
+        tpls: Environment,
+        language: enum.Language,
+        converter: Callable[[object], str],
+        left_nodes: list,
+        right_nodes: list,
+        threshold: list,
+        value: list,
+        features: list,
+        missing_go_to_left: list,
+        node: int,
+        depth: int,
+    ):
+        """
+        The ported single tree as function or method.
+
+        Parameters
+        ----------
+        tpls : Environment
+            All relevant templates.
+        language
+            The required language.
+        converter
+            The number converter.
+        left_nodes : list
+            The left children of the splits.
+        right_nodes : list
+            The right children of the splits.
+        threshold : list
+            The decision thresholds of the splits.
+        value : list
+            The values of the leaves.
+        features : list
+            The feature indices of the splits.
+        missing_go_to_left : list
+            Whether samples with missing values (NaN) go to the left child.
+        node : int
+            The current node, a split `i` or a leaf `-i - 1`.
+        depth : int
+            The tree depth.
+
+        Returns
+        -------
+        A single branch of the tree.
+        """
+        out = ''
+        out_indent = tpls.get_template('indent').render()
+        # A tree with a single leaf has a split whose children are both
+        # this leaf (see `get_tree_data()`):
+        if node >= 0 and left_nodes[node] == right_nodes[node]:
+            node = left_nodes[node]
+        if node >= 0:
+            out += '\n'
+            val_a = f'features[{features[node]}]'
+            if language is enum.Language.PHP:
+                val_a = '$' + val_a
+            val_b = converter(threshold[node])
+            # Missing values (NaN) go to the right child by default, because
+            # all comparisons with NaN are false:
+            if missing_go_to_left[node]:
+                val_isnan = tpls.get_template('isnan').render(a=val_a)
+                val_b = f'{val_b} || {val_isnan}'
+            tpl_if = tpls.get_template('if')
+            out_if = tpl_if.render(a=val_a, op='<=', b=val_b)
+            out_if = indent(out_if, depth * out_indent)
+            out += out_if
+
+            out += self._create_branch(
+                tpls,
+                language,
+                converter,
+                left_nodes,
+                right_nodes,
+                threshold,
+                value,
+                features,
+                missing_go_to_left,
+                left_nodes[node],
+                depth + 1,
+            )
+
+            out += '\n'
+            out_else = tpls.get_template('else').render()
+            out_else = indent(out_else, depth * out_indent)
+            out += out_else
+
+            out += self._create_branch(
+                tpls,
+                language,
+                converter,
+                left_nodes,
+                right_nodes,
+                threshold,
+                value,
+                features,
+                missing_go_to_left,
+                right_nodes[node],
+                depth + 1,
+            )
+
+            out += '\n'
+            out_endif = tpls.get_template('endif').render()
+            out_endif = indent(out_endif, depth * out_indent)
+            out += out_endif
+        else:
+            out += self._create_leaf(
+                tpls, language, converter, value[-node - 1], depth
+            )
+        return out
+
+    def _create_leaf(
+        self,
+        tpls: Environment,
+        language: enum.Language,
+        converter: Callable[[object], str],
+        value: list,
+        depth: int,
+    ) -> str:
+        """The assignments of a single leaf."""
+        raise NotImplementedError
+
+
+class DecisionTreeClassifier(
+    DecisionTreeBranches, EstimatorBase, EstimatorApiABC
+):
     """Extract model data and port a DecisionTreeClassifier classifier."""
 
     SKLEARN_URL = 'sklearn.tree.DecisionTreeClassifier.html'
@@ -304,117 +436,6 @@ class DecisionTreeClassifier(EstimatorBase, EstimatorApiABC):
             0,
             n_indents,
         )
-
-    def _create_branch(
-        self,
-        tpls: Environment,
-        language: enum.Language,
-        converter: Callable[[object], str],
-        left_nodes: list,
-        right_nodes: list,
-        threshold: list,
-        value: list,
-        features: list,
-        missing_go_to_left: list,
-        node: int,
-        depth: int,
-    ):
-        """
-        The ported single tree as function or method.
-
-        Parameters
-        ----------
-        tpls : Environment
-            All relevant templates.
-        language
-            The required language.
-        converter
-            The number converter.
-        left_nodes : list
-            The left children of the splits.
-        right_nodes : list
-            The right children of the splits.
-        threshold : list
-            The decision thresholds of the splits.
-        value : list
-            The values of the leaves.
-        features : list
-            The feature indices of the splits.
-        missing_go_to_left : list
-            Whether samples with missing values (NaN) go to the left child.
-        node : int
-            The current node, a split `i` or a leaf `-i - 1`.
-        depth : int
-            The tree depth.
-
-        Returns
-        -------
-        A single branch of a DecisionTreeClassifier.
-        """
-        out = ''
-        out_indent = tpls.get_template('indent').render()
-        # A tree with a single leaf has a split whose children are both
-        # this leaf (see `get_tree_data()`):
-        if node >= 0 and left_nodes[node] == right_nodes[node]:
-            node = left_nodes[node]
-        if node >= 0:
-            out += '\n'
-            val_a = f'features[{features[node]}]'
-            if language is enum.Language.PHP:
-                val_a = '$' + val_a
-            val_b = converter(threshold[node])
-            # Missing values (NaN) go to the right child by default, because
-            # all comparisons with NaN are false:
-            if missing_go_to_left[node]:
-                val_isnan = tpls.get_template('isnan').render(a=val_a)
-                val_b = f'{val_b} || {val_isnan}'
-            tpl_if = tpls.get_template('if')
-            out_if = tpl_if.render(a=val_a, op='<=', b=val_b)
-            out_if = indent(out_if, depth * out_indent)
-            out += out_if
-
-            out += self._create_branch(
-                tpls,
-                language,
-                converter,
-                left_nodes,
-                right_nodes,
-                threshold,
-                value,
-                features,
-                missing_go_to_left,
-                left_nodes[node],
-                depth + 1,
-            )
-
-            out += '\n'
-            out_else = tpls.get_template('else').render()
-            out_else = indent(out_else, depth * out_indent)
-            out += out_else
-
-            out += self._create_branch(
-                tpls,
-                language,
-                converter,
-                left_nodes,
-                right_nodes,
-                threshold,
-                value,
-                features,
-                missing_go_to_left,
-                right_nodes[node],
-                depth + 1,
-            )
-
-            out += '\n'
-            out_endif = tpls.get_template('endif').render()
-            out_endif = indent(out_endif, depth * out_indent)
-            out += out_endif
-        else:
-            out += self._create_leaf(
-                tpls, language, converter, value[-node - 1], depth
-            )
-        return out
 
     def _create_leaf(
         self,
