@@ -62,20 +62,20 @@ porter = "sklearn_porter.cli.__main__:main"
 dev = [
     "pytest>=9.2.0",
     "pytest-cov>=6",
-    "pytest-xdist>=3",
-    "ruff>=0.17.6",
-    "ty>=1.1.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
 ]
 examples = [
-    "jupytext>=1.19.7",
-    "notebook>=7.6.6",
+    "jupytext>=1.19.8",
+    "notebook>=7.7.0",
 ]
 
 [tool.uv]
 default-groups = ["dev"]
 
 [build-system]
-requires = ["uv_build>=0.13.12,<0.14"]
+requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
